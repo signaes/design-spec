@@ -23,7 +23,7 @@ impl Case {
         }
     }
 
-    pub fn from_str(value: &str) -> Option<Case> {
+    pub fn from_name(value: &str) -> Option<Case> {
         match value {
             "uppercase" | "upper" => Some(Case::Upper),
             "lowercase" | "lower" => Some(Case::Lower),
@@ -47,7 +47,7 @@ impl Align {
         }
     }
 
-    pub fn from_str(value: &str) -> Option<Align> {
+    pub fn from_name(value: &str) -> Option<Align> {
         match value {
             "left" => Some(Align::Left),
             "center" => Some(Align::Center),
@@ -70,12 +70,12 @@ mod tests {
     #[test]
     fn case_and_align_round_trip_through_their_names() {
         for case in [Case::Upper, Case::Lower] {
-            assert_eq!(Case::from_str(case.as_str()), Some(case));
+            assert_eq!(Case::from_name(case.as_str()), Some(case));
         }
         for align in [Align::Left, Align::Center] {
-            assert_eq!(Align::from_str(align.as_str()), Some(align));
+            assert_eq!(Align::from_name(align.as_str()), Some(align));
         }
-        assert_eq!(Case::from_str("none"), None);
-        assert_eq!(Align::from_str("justify"), None);
+        assert_eq!(Case::from_name("none"), None);
+        assert_eq!(Align::from_name("justify"), None);
     }
 }

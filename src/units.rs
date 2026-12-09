@@ -30,7 +30,7 @@ mod tests {
     fn sub_pixel_values_round_trip_as_far_as_f32_allows() {
         // f32 has ~7 significant digits; the point is that the error is stated,
         // not that it is zero.
-        let value = 1234.567_890_123;
+        let value = 1_234.567_890_123;
         let round_trip = to_measure(to_render(value));
         assert!((round_trip - value).abs() < 0.001, "{round_trip}");
     }

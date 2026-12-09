@@ -103,7 +103,7 @@ impl System {
             if style.font_family.trim().is_empty() {
                 errors.push(format!("type `{name}` has no font_family"));
             }
-            if !(style.font_size > 0.0) {
+            if style.font_size <= 0.0 || style.font_size.is_nan() {
                 errors.push(format!("type `{name}` has a non-positive font_size"));
             }
             if let Some(weight) = style.font_weight
@@ -118,7 +118,7 @@ impl System {
             }
         }
         if let Some(motion) = &self.motion {
-            if !(motion.duration > 0.0) {
+            if motion.duration <= 0.0 || motion.duration.is_nan() {
                 errors.push("motion.duration must be positive".into());
             }
             if let Some(easing) = &motion.easing
