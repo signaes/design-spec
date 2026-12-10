@@ -244,22 +244,29 @@ fn a_split_names_both_halves() {
     // The break word and the new layer's name are both required: one says where the
     // line breaks, the other is how every later patch addresses the second line.
     let ok = patch(serde_json::json!({
-        "ops": [{"op": "split", "target": "title", "at": "Collection", "name": "title/2"}]
+        "ops": [{"op": "split", "target": "title", "at": "Collection", "name": "title/2", "leading": 25}]
     }));
     assert!(ok.validate(&system()).is_ok(), "{:?}", ok.validate(&system()));
     assert!(ok.ops[0].creates(), "a split brings a layer into being");
 
     let nameless = patch(serde_json::json!({
-        "ops": [{"op": "split", "target": "title", "at": "Collection", "name": ""}]
+        "ops": [{"op": "split", "target": "title", "at": "Collection", "name": "", "leading": 25}]
     }));
     let errors = nameless.validate(&system()).unwrap_err();
     assert!(errors.iter().any(|e| e.contains("does not name")), "{errors:?}");
 
     let at_nothing = patch(serde_json::json!({
-        "ops": [{"op": "split", "target": "title", "at": " ", "name": "title/2"}]
+        "ops": [{"op": "split", "target": "title", "at": " ", "name": "title/2", "leading": 25}]
     }));
     let errors = at_nothing.validate(&system()).unwrap_err();
     assert!(errors.iter().any(|e| e.contains("splits at nothing")), "{errors:?}");
+
+    // The second line needs a distance: the tool has no metrics to invent one.
+    let no_leading = patch(serde_json::json!({
+        "ops": [{"op": "split", "target": "title", "at": "Collection", "name": "title/2", "leading": 0}]
+    }));
+    let errors = no_leading.validate(&system()).unwrap_err();
+    assert!(errors.iter().any(|e| e.contains("at no distance")), "{errors:?}");
 }
 
 #[test]

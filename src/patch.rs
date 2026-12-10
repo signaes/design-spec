@@ -140,6 +140,11 @@ pub enum Op {
         /// The name the second line becomes. Required: the tool does not invent
         /// names, because every later patch has to be able to name the layer.
         name: String,
+        /// How far below the first line the second one sits — the style's line
+        /// height. Required, because this tool holds no type metrics: the
+        /// document's own frame height is the glyph run, not the leading, and the
+        /// two differ.
+        leading: f64,
     },
     /// Join a second text layer into the first, one space between them.
     Join { target: String, other: String },
@@ -302,7 +307,16 @@ impl Patch {
         for (index, op) in self.ops.iter().enumerate() {
             // A split has to name both halves: the break word, and the layer the
             // second line becomes, so a later patch can address it.
-            if let Op::Split { at, name, .. } = op {
+            if let Op::Split {
+                at, name, leading, ..
+            } = op
+            {
+                if !(leading.is_finite() && *leading > 0.0) {
+                    errors.push(format!(
+                        "op {} places the second line at no distance",
+                        index + 1
+                    ));
+                }
                 if at.trim().is_empty() {
                     errors.push(format!("op {} splits at nothing", index + 1));
                 }
