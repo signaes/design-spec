@@ -125,6 +125,24 @@ pub enum Op {
     Reparent { target: String, parent: String },
     /// Dissolve a group, leaving its members where they are.
     Ungroup { target: String },
+    /// Break a text layer in two at a word.
+    ///
+    /// The break is given, never measured: this tool has no type metrics, and a
+    /// guess at where a line would wrap is the one thing a deterministic patch
+    /// cannot do. The word must occur exactly once and not at the start. The
+    /// second line is placed one layer height below the first — for a single-line
+    /// text layer, its own height is its leading — so the two sit as a wrapped
+    /// line would.
+    Split {
+        target: String,
+        /// The word the second line starts with.
+        at: String,
+        /// The name the second line becomes. Required: the tool does not invent
+        /// names, because every later patch has to be able to name the layer.
+        name: String,
+    },
+    /// Join a second text layer into the first, one space between them.
+    Join { target: String, other: String },
 }
 
 impl Op {
@@ -145,13 +163,15 @@ impl Op {
             | Op::Hide { target }
             | Op::Show { target }
             | Op::SetImage { target, .. }
+            | Op::Split { target, .. }
             | Op::Ungroup { target } => Some(target),
             Op::Reparent { target, .. } => Some(target),
             Op::Insert { .. }
             | Op::Align { .. }
             | Op::Group { .. }
             | Op::Distribute { .. }
-            | Op::Swap { .. } => None,
+            | Op::Swap { .. }
+            | Op::Join { .. } => None,
         }
     }
 
@@ -162,7 +182,9 @@ impl Op {
             Op::Align { targets, .. }
             | Op::Group { targets, .. }
             | Op::Distribute { targets, .. } => targets.iter().map(String::as_str).collect(),
-            Op::Swap { a, b } => vec![a.as_str(), b.as_str()],
+            Op::Swap { a, b } | Op::Join { target: a, other: b } => {
+                vec![a.as_str(), b.as_str()]
+            }
             Op::Insert { .. } => Vec::new(),
             other => other.target().into_iter().collect(),
         }
@@ -170,7 +192,7 @@ impl Op {
 
     /// Whether the op brings a new layer into being.
     pub fn creates(&self) -> bool {
-        matches!(self, Op::Insert { .. })
+        matches!(self, Op::Insert { .. } | Op::Split { .. })
     }
 
     /// The tokens this op depends on, each with the field it came from, so a
@@ -278,6 +300,21 @@ impl Patch {
             }
         }
         for (index, op) in self.ops.iter().enumerate() {
+            // A split has to name both halves: the break word, and the layer the
+            // second line becomes, so a later patch can address it.
+            if let Op::Split { at, name, .. } = op {
+                if at.trim().is_empty() {
+                    errors.push(format!("op {} splits at nothing", index + 1));
+                }
+                if name.trim().is_empty() {
+                    errors.push(format!("op {} does not name the line it creates", index + 1));
+                }
+            }
+            if let Op::Join { target, other } = op {
+                if target == other {
+                    errors.push(format!("op {} joins `{target}` to itself", index + 1));
+                }
+            }
             let targets = op.targets();
             if targets.is_empty() && !op.creates() {
                 errors.push(format!("op {index} names no layer"));
