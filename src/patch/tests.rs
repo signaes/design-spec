@@ -172,3 +172,36 @@ fn a_reparent_into_an_unnamed_group_is_refused() {
     .unwrap_err();
     assert!(errors.iter().any(|e| e.contains("unnamed group")), "{errors:?}");
 }
+
+#[test]
+fn distribute_and_swap_round_trip() {
+    let original = patch(serde_json::json!({"ops": [
+        {"op": "distribute", "targets": ["a", "b", "c"], "axis": "y", "gap": 16},
+        {"op": "swap", "a": "card", "b": "caption"}
+    ]}));
+    let again = Patch::parse(&original.to_json().to_string()).expect("parses");
+    assert_eq!(again, original);
+    assert_eq!(again.ops[0].targets(), vec!["a", "b", "c"]);
+    assert_eq!(again.ops[1].targets(), vec!["card", "caption"]);
+    assert!(again.ops[0].target().is_none());
+}
+
+#[test]
+fn distributing_fewer_than_two_layers_is_refused() {
+    let errors = patch(serde_json::json!({"ops": [
+        {"op": "distribute", "targets": ["a"], "axis": "x", "gap": 8}
+    ]}))
+    .validate(&system())
+    .unwrap_err();
+    assert!(errors.iter().any(|e| e.contains("fewer than two")), "{errors:?}");
+}
+
+#[test]
+fn swapping_a_layer_with_itself_is_refused() {
+    let errors = patch(serde_json::json!({"ops": [
+        {"op": "swap", "a": "card", "b": "card"}
+    ]}))
+    .validate(&system())
+    .unwrap_err();
+    assert!(errors.iter().any(|e| e.contains("with itself")), "{errors:?}");
+}

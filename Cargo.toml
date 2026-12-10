@@ -1,6 +1,6 @@
 [package]
 name = "design-spec"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.99.1"
 description = "The neutral document a design is carried in: system, overrides, text transforms."

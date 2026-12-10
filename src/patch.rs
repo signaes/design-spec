@@ -37,6 +37,16 @@ pub enum Edge {
     CenterY,
 }
 
+/// The direction a set of layers runs in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Axis {
+    /// Left to right.
+    X,
+    /// Top to bottom.
+    Y,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum Op {
@@ -102,6 +112,15 @@ pub enum Op {
     Align { targets: Vec<String>, edge: Edge },
     /// Group a set of layers under one name.
     Group { targets: Vec<String>, name: String },
+    /// Space a set evenly along an axis, `gap` apart, starting where the first
+    /// of them starts.
+    Distribute {
+        targets: Vec<String>,
+        axis: Axis,
+        gap: f64,
+    },
+    /// Exchange the positions of two layers, leaving their sizes alone.
+    Swap { a: String, b: String },
     /// Move an existing layer into a group that already exists.
     Reparent { target: String, parent: String },
     /// Dissolve a group, leaving its members where they are.
@@ -128,7 +147,11 @@ impl Op {
             | Op::SetImage { target, .. }
             | Op::Ungroup { target } => Some(target),
             Op::Reparent { target, .. } => Some(target),
-            Op::Insert { .. } | Op::Align { .. } | Op::Group { .. } => None,
+            Op::Insert { .. }
+            | Op::Align { .. }
+            | Op::Group { .. }
+            | Op::Distribute { .. }
+            | Op::Swap { .. } => None,
         }
     }
 
@@ -136,9 +159,10 @@ impl Op {
     /// only to the name it is about to create.
     pub fn targets(&self) -> Vec<&str> {
         match self {
-            Op::Align { targets, .. } | Op::Group { targets, .. } => {
-                targets.iter().map(String::as_str).collect()
-            }
+            Op::Align { targets, .. }
+            | Op::Group { targets, .. }
+            | Op::Distribute { targets, .. } => targets.iter().map(String::as_str).collect(),
+            Op::Swap { a, b } => vec![a.as_str(), b.as_str()],
             Op::Insert { .. } => Vec::new(),
             other => other.target().into_iter().collect(),
         }
@@ -261,6 +285,17 @@ impl Patch {
                 }
                 Op::Group { name, .. } if name.trim().is_empty() => {
                     errors.push(format!("op {index} groups under an empty name"));
+                }
+                Op::Distribute { targets, gap, .. } => {
+                    if targets.len() < 2 {
+                        errors.push(format!("op {index} distributes fewer than two layers"));
+                    }
+                    if !gap.is_finite() {
+                        errors.push(format!("op {index} distributes with a non-finite gap"));
+                    }
+                }
+                Op::Swap { a, b } if a == b => {
+                    errors.push(format!("op {index} swaps `{a}` with itself"));
                 }
                 Op::Reparent { parent, .. } if parent.trim().is_empty() => {
                     errors.push(format!("op {index} reparents into an unnamed group"));

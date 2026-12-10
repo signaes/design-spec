@@ -19,6 +19,6 @@ mod patch;
 mod system;
 mod text;
 
-pub use patch::{Edge, Kind, Op, Patch};
+pub use patch::{Axis, Edge, Kind, Op, Patch};
 pub use system::{ComponentDef, Motion, System, TypeStyle};
 pub use text::{Align, Case};
