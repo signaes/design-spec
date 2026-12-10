@@ -1,15 +1,41 @@
 //! The override layer: decisions a designer makes on top of the system.
 //!
 //! A patch is data — an ordered list of choices that sits above the resolved
-//! design: move this card up 8px, recolour that label, drop that rule. It
-//! serializes, replays and reviews like a diff. Applying it needs a document
-//! model, which lives in the consumer; validating it only needs the [`System`],
-//! which lives here.
+//! design: move this card up 8px, recolour that label, drop that rule, add a
+//! caption, align these three. It serializes, replays and reviews like a diff.
+//! Applying it needs a document model, which lives in the consumer; validating
+//! it only needs the [`System`], which lives here.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::system::System;
+
+/// What an `insert` creates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    /// A filled rectangle: a rule, a plate, a surface.
+    Rect,
+    /// A run of text, styled by a token.
+    Text,
+    /// An image referenced by path.
+    Image,
+}
+
+/// The edge an `align` lines its targets up on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Edge {
+    Left,
+    Right,
+    Top,
+    Bottom,
+    /// Equal distance from the left and right of the group's bounds.
+    CenterX,
+    /// Equal distance from the top and bottom of the group's bounds.
+    CenterY,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case")]
@@ -34,11 +60,56 @@ pub enum Op {
     Remove { target: String },
     /// Move the layer in the z-order.
     Order { target: String, index: usize },
+    /// Create a layer above the page, described in the system's vocabulary.
+    Insert {
+        name: String,
+        kind: Kind,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        image: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fill: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<String>,
+        /// Where it lands in the z-order; the top when omitted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        index: Option<usize>,
+    },
+    /// Copy a layer, optionally renaming it and offsetting the copy.
+    Duplicate {
+        target: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default)]
+        dx: f64,
+        #[serde(default)]
+        dy: f64,
+    },
+    /// Hide the layer without removing it.
+    Hide { target: String },
+    /// Show a hidden layer.
+    Show { target: String },
+    /// Replace the image a layer draws.
+    SetImage { target: String, image: String },
+    /// Line a set of layers up on one edge of the set's bounds.
+    Align { targets: Vec<String>, edge: Edge },
+    /// Group a set of layers under one name.
+    Group { targets: Vec<String>, name: String },
 }
 
 impl Op {
-    /// The layer this op names.
-    pub fn target(&self) -> &str {
+    /// The single layer this op names, when it names one.
+    ///
+    /// `insert` names the layer it creates, and `align`/`group` name a set, so
+    /// both answer `None` here and are read through [`Op::targets`].
+    pub fn target(&self) -> Option<&str> {
         match self {
             Op::Move { target, .. }
             | Op::Resize { target, .. }
@@ -46,9 +117,66 @@ impl Op {
             | Op::Recolor { target, .. }
             | Op::Restyle { target, .. }
             | Op::Remove { target }
-            | Op::Order { target, .. } => target,
+            | Op::Order { target, .. }
+            | Op::Duplicate { target, .. }
+            | Op::Hide { target }
+            | Op::Show { target }
+            | Op::SetImage { target, .. } => Some(target),
+            Op::Insert { .. } | Op::Align { .. } | Op::Group { .. } => None,
         }
     }
+
+    /// Every existing layer the op refers to. Empty for `insert`, which refers
+    /// only to the name it is about to create.
+    pub fn targets(&self) -> Vec<&str> {
+        match self {
+            Op::Align { targets, .. } | Op::Group { targets, .. } => {
+                targets.iter().map(String::as_str).collect()
+            }
+            Op::Insert { .. } => Vec::new(),
+            other => other.target().into_iter().collect(),
+        }
+    }
+
+    /// Whether the op brings a new layer into being.
+    pub fn creates(&self) -> bool {
+        matches!(self, Op::Insert { .. })
+    }
+
+    /// The tokens this op depends on, each with the field it came from, so a
+    /// checker can report both without matching on the op again.
+    fn tokens(&self) -> Vec<(TokenKind, &'static str, &str)> {
+        let mut out = Vec::new();
+        match self {
+            Op::Recolor { color, .. } => out.push((TokenKind::Color, "color", color.as_str())),
+            Op::Restyle { style, .. } => out.push((TokenKind::Style, "style", style.as_str())),
+            Op::Insert {
+                fill,
+                color,
+                style,
+                ..
+            } => {
+                if let Some(fill) = fill {
+                    out.push((TokenKind::Color, "fill", fill.as_str()));
+                }
+                if let Some(color) = color {
+                    out.push((TokenKind::Color, "color", color.as_str()));
+                }
+                if let Some(style) = style {
+                    out.push((TokenKind::Style, "style", style.as_str()));
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+}
+
+/// Which namespace a token belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TokenKind {
+    Color,
+    Style,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -71,31 +199,62 @@ impl Patch {
         serde_json::to_value(self).unwrap_or(Value::Null)
     }
 
-    /// Every op must name a layer and, where it names a token, a token the
-    /// system defines. Order is the file's order and is not second-guessed.
+    /// Every op must name at least one layer, and every token it names must exist.
+    /// Order is the file's order and is not second-guessed.
     pub fn validate(&self, system: &System) -> Result<(), Vec<String>> {
         let mut errors = Vec::new();
         if self.version != 1 {
             errors.push(format!("patch version {} is not supported", self.version));
         }
         for (index, op) in self.ops.iter().enumerate() {
-            if op.target().trim().is_empty() {
-                errors.push(format!("op {index} has an empty target"));
+            let targets = op.targets();
+            if targets.is_empty() && !op.creates() {
+                errors.push(format!("op {index} names no layer"));
             }
+            for target in &targets {
+                if target.trim().is_empty() {
+                    errors.push(format!("op {index} has an empty target"));
+                }
+            }
+            self.check_tokens(index, op, system, &mut errors);
             match op {
-                Op::Recolor { color, .. } if !system.has_color(color) => {
-                    errors.push(format!("op {index} recolours with unknown token `{color}`"));
-                }
-                Op::Restyle { style, .. } if !system.has_style(style) => {
-                    errors.push(format!("op {index} restyles with unknown token `{style}`"));
-                }
                 Op::Resize { width, height, .. } => {
                     if width.is_some_and(|w| w <= 0.0) || height.is_some_and(|h| h <= 0.0) {
                         errors.push(format!("op {index} resizes to a non-positive size"));
                     }
                 }
-                Op::Move { dx, dy, .. } if !dx.is_finite() || !dy.is_finite() => {
-                    errors.push(format!("op {index} moves by a non-finite amount"));
+                Op::Move { dx, dy, .. } | Op::Duplicate { dx, dy, .. } => {
+                    if !dx.is_finite() || !dy.is_finite() {
+                        errors.push(format!("op {index} offsets by a non-finite amount"));
+                    }
+                }
+                Op::Insert {
+                    name,
+                    kind,
+                    width,
+                    height,
+                    text,
+                    image,
+                    ..
+                } => {
+                    if name.trim().is_empty() {
+                        errors.push(format!("op {index} inserts a layer with no name"));
+                    }
+                    if *width <= 0.0 || *height <= 0.0 {
+                        errors.push(format!("op {index} inserts a non-positive size"));
+                    }
+                    if *kind == Kind::Text && text.is_none() {
+                        errors.push(format!("op {index} inserts a text layer with no text"));
+                    }
+                    if *kind == Kind::Image && image.is_none() {
+                        errors.push(format!("op {index} inserts an image with no path"));
+                    }
+                }
+                Op::SetImage { image, .. } if image.trim().is_empty() => {
+                    errors.push(format!("op {index} sets an empty image path"));
+                }
+                Op::Group { name, .. } if name.trim().is_empty() => {
+                    errors.push(format!("op {index} groups under an empty name"));
                 }
                 _ => {}
             }
@@ -104,6 +263,18 @@ impl Patch {
             Ok(())
         } else {
             Err(errors)
+        }
+    }
+
+    fn check_tokens(&self, index: usize, op: &Op, system: &System, errors: &mut Vec<String>) {
+        for (kind, field, token) in op.tokens() {
+            let known = match kind {
+                TokenKind::Color => system.has_color(token),
+                TokenKind::Style => system.has_style(token),
+            };
+            if !known {
+                errors.push(format!("op {index} {field} uses unknown token `{token}`"));
+            }
         }
     }
 }

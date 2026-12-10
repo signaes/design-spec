@@ -30,7 +30,7 @@ fn ops_keep_their_order() {
         {"op": "move", "target": "a", "dx": 0, "dy": -8},
         {"op": "resize", "target": "a", "width": 10}
     ]}));
-    let targets: Vec<&str> = patch.ops.iter().map(Op::target).collect();
+    let targets: Vec<&str> = patch.ops.iter().filter_map(Op::target).collect();
     assert_eq!(targets, vec!["a", "a", "a"]);
     assert!(matches!(patch.ops[1], Op::Move { dy, .. } if dy == -8.0));
 }
@@ -77,4 +77,76 @@ fn an_unsupported_version_is_reported() {
         .validate(&system())
         .unwrap_err();
     assert!(errors[0].contains("not supported"), "{errors:?}");
+}
+
+#[test]
+fn the_new_ops_round_trip() {
+    let original = patch(serde_json::json!({"version": 1, "ops": [
+        {"op": "insert", "name": "caption", "kind": "text", "x": 0, "y": 0,
+         "width": 200, "height": 20, "text": "Hi", "style": "body/m", "color": "text/primary"},
+        {"op": "duplicate", "target": "card", "name": "card 2", "dx": 360, "dy": 0},
+        {"op": "hide", "target": "card"},
+        {"op": "show", "target": "card"},
+        {"op": "set-image", "target": "card", "image": "b.png"},
+        {"op": "align", "targets": ["a", "b"], "edge": "center-y"},
+        {"op": "group", "targets": ["a", "b"], "name": "row"}
+    ]}));
+    let again = Patch::parse(&original.to_json().to_string()).expect("parses");
+    assert_eq!(again, original);
+    assert_eq!(again.ops.len(), 7);
+}
+
+#[test]
+fn a_created_layer_is_not_a_target_but_a_set_is() {
+    let ops = patch(serde_json::json!({"ops": [
+        {"op": "insert", "name": "x", "kind": "rect", "x": 0, "y": 0, "width": 1, "height": 1},
+        {"op": "align", "targets": ["a", "b"], "edge": "left"}
+    ]}))
+    .ops;
+    assert!(ops[0].target().is_none());
+    assert!(ops[0].creates());
+    assert_eq!(ops[1].targets(), vec!["a", "b"]);
+    assert!(!ops[1].creates());
+}
+
+#[test]
+fn an_insert_must_describe_a_layer_it_can_draw() {
+    let errors = patch(serde_json::json!({"ops": [
+        {"op": "insert", "name": "", "kind": "rect", "x": 0, "y": 0, "width": 10, "height": 10},
+        {"op": "insert", "name": "t", "kind": "text", "x": 0, "y": 0, "width": 10, "height": 10},
+        {"op": "insert", "name": "i", "kind": "image", "x": 0, "y": 0, "width": 10, "height": 10},
+        {"op": "insert", "name": "z", "kind": "rect", "x": 0, "y": 0, "width": 0, "height": 10}
+    ]}))
+    .validate(&system())
+    .unwrap_err();
+    assert!(errors.iter().any(|e| e.contains("no name")), "{errors:?}");
+    assert!(errors.iter().any(|e| e.contains("no text")), "{errors:?}");
+    assert!(errors.iter().any(|e| e.contains("no path")), "{errors:?}");
+    assert!(errors.iter().any(|e| e.contains("non-positive")), "{errors:?}");
+}
+
+#[test]
+fn a_token_a_new_layer_names_is_checked_too() {
+    let errors = patch(serde_json::json!({"ops": [
+        {"op": "insert", "name": "plate", "kind": "rect", "x": 0, "y": 0,
+         "width": 10, "height": 10, "fill": "ghost/ink"},
+        {"op": "insert", "name": "cap", "kind": "text", "x": 0, "y": 0,
+         "width": 10, "height": 10, "text": "x", "style": "ghost/body", "color": "text/primary"}
+    ]}))
+    .validate(&system())
+    .unwrap_err();
+    assert!(errors.iter().any(|e| e.contains("ghost/ink")), "{errors:?}");
+    assert!(errors.iter().any(|e| e.contains("ghost/body")), "{errors:?}");
+}
+
+#[test]
+fn a_set_op_with_no_members_is_refused() {
+    let errors = patch(serde_json::json!({"ops": [
+        {"op": "align", "targets": [], "edge": "top"},
+        {"op": "group", "targets": ["a"], "name": ""}
+    ]}))
+    .validate(&system())
+    .unwrap_err();
+    assert!(errors.iter().any(|e| e.contains("names no layer")), "{errors:?}");
+    assert!(errors.iter().any(|e| e.contains("empty name")), "{errors:?}");
 }
