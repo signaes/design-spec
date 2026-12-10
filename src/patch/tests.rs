@@ -205,3 +205,36 @@ fn swapping_a_layer_with_itself_is_refused() {
     .unwrap_err();
     assert!(errors.iter().any(|e| e.contains("with itself")), "{errors:?}");
 }
+
+#[test]
+fn a_patch_may_state_the_layout_it_applies_to() {
+    let raw = r#"{"version": 1, "layout": {"columns": 2, "gutter": 24},
+                  "ops": [{"op": "move", "target": "card", "dx": 0, "dy": 8}]}"#;
+    let parsed = Patch::parse(raw).expect("a patch with a layout parses");
+    let layout = parsed.layout.expect("the layout survives");
+    assert_eq!(layout.columns, Some(2));
+    assert_eq!(layout.gutter, Some(24.0));
+    assert_eq!(layout.margin, None, "unstated fields stay unstated");
+    // And it round-trips: a patch is data that replays.
+    let again = Patch::parse(&serde_json::to_string(&parsed).unwrap()).expect("re-parses");
+    assert_eq!(again.layout, parsed.layout);
+}
+
+#[test]
+fn a_layout_that_is_not_a_layout_is_refused() {
+    let errors = patch(serde_json::json!({
+        "layout": {"columns": 0},
+        "ops": [{"op": "move", "target": "card", "dx": 0, "dy": 1}]
+    }))
+    .validate(&system())
+    .unwrap_err();
+    assert!(errors.iter().any(|e| e.contains("zero columns")), "{errors:?}");
+
+    let errors = patch(serde_json::json!({
+        "layout": {"gutter": -4},
+        "ops": [{"op": "move", "target": "card", "dx": 0, "dy": 1}]
+    }))
+    .validate(&system())
+    .unwrap_err();
+    assert!(errors.iter().any(|e| e.contains("gutter")), "{errors:?}");
+}

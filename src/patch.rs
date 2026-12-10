@@ -214,6 +214,34 @@ pub struct Patch {
     #[serde(default = "one")]
     pub version: u32,
     pub ops: Vec<Op>,
+    /// The layout the page is re-derived with before any op runs.
+    ///
+    /// A patch moves boxes; a layout change re-derives them, and the two cannot be
+    /// one op — moving a column does not move its contents with it. So a patch may
+    /// state the layout, and the tool reflows the page first, then applies the ops
+    /// to what came out. Absent means "as the page states it".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<Layout>,
+}
+
+/// The parameters a page's layout is a function of, each optional so a patch can
+/// change one without restating the others.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct Layout {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gutter: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin: Option<f64>,
+}
+
+impl Layout {
+    /// Whether the layout asks for nothing, in which case the page is used as it
+    /// states itself.
+    pub fn is_empty(&self) -> bool {
+        self.columns.is_none() && self.gutter.is_none() && self.margin.is_none()
+    }
 }
 
 fn one() -> u32 {
@@ -235,6 +263,19 @@ impl Patch {
         let mut errors = Vec::new();
         if self.version != 1 {
             errors.push(format!("patch version {} is not supported", self.version));
+        }
+        // A layout has to be a layout: zero columns or a negative margin is not a
+        // reflow, it is a page with nothing in it.
+        if let Some(layout) = &self.layout {
+            if layout.columns == Some(0) {
+                errors.push("the layout asks for zero columns".to_string());
+            }
+            if layout.gutter.is_some_and(|g| !g.is_finite() || g < 0.0) {
+                errors.push("the layout asks for a negative or non-finite gutter".to_string());
+            }
+            if layout.margin.is_some_and(|m| !m.is_finite() || m < 0.0) {
+                errors.push("the layout asks for a negative or non-finite margin".to_string());
+            }
         }
         for (index, op) in self.ops.iter().enumerate() {
             let targets = op.targets();
