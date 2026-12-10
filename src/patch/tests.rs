@@ -150,3 +150,25 @@ fn a_set_op_with_no_members_is_refused() {
     assert!(errors.iter().any(|e| e.contains("names no layer")), "{errors:?}");
     assert!(errors.iter().any(|e| e.contains("empty name")), "{errors:?}");
 }
+
+#[test]
+fn reparenting_and_ungrouping_round_trip() {
+    let original = patch(serde_json::json!({"ops": [
+        {"op": "reparent", "target": "cap", "parent": "row"},
+        {"op": "ungroup", "target": "row"}
+    ]}));
+    let again = Patch::parse(&original.to_json().to_string()).expect("parses");
+    assert_eq!(again, original);
+    assert_eq!(again.ops[0].target(), Some("cap"));
+    assert_eq!(again.ops[1].target(), Some("row"));
+}
+
+#[test]
+fn a_reparent_into_an_unnamed_group_is_refused() {
+    let errors = patch(serde_json::json!({"ops": [
+        {"op": "reparent", "target": "cap", "parent": "  "}
+    ]}))
+    .validate(&system())
+    .unwrap_err();
+    assert!(errors.iter().any(|e| e.contains("unnamed group")), "{errors:?}");
+}

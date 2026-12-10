@@ -102,6 +102,10 @@ pub enum Op {
     Align { targets: Vec<String>, edge: Edge },
     /// Group a set of layers under one name.
     Group { targets: Vec<String>, name: String },
+    /// Move an existing layer into a group that already exists.
+    Reparent { target: String, parent: String },
+    /// Dissolve a group, leaving its members where they are.
+    Ungroup { target: String },
 }
 
 impl Op {
@@ -121,7 +125,9 @@ impl Op {
             | Op::Duplicate { target, .. }
             | Op::Hide { target }
             | Op::Show { target }
-            | Op::SetImage { target, .. } => Some(target),
+            | Op::SetImage { target, .. }
+            | Op::Ungroup { target } => Some(target),
+            Op::Reparent { target, .. } => Some(target),
             Op::Insert { .. } | Op::Align { .. } | Op::Group { .. } => None,
         }
     }
@@ -255,6 +261,9 @@ impl Patch {
                 }
                 Op::Group { name, .. } if name.trim().is_empty() => {
                     errors.push(format!("op {index} groups under an empty name"));
+                }
+                Op::Reparent { parent, .. } if parent.trim().is_empty() => {
+                    errors.push(format!("op {index} reparents into an unnamed group"));
                 }
                 _ => {}
             }
