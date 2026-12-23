@@ -200,7 +200,8 @@ the document model; this crate only says whether a patch is *legal*.
 
 ## Commands
 
-- `./scripts/check.sh` — `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test`.
+- `./scripts/check.sh` — `cargo fmt --check`, `cargo clippy --all-targets -D warnings`,
+  `cargo test`, and `cargo llvm-cov` line and function coverage at the `COVERAGE_FLOOR=100` floor.
   Named parts, one line each; it exits non-zero if any part fails.
 
 ## Layout
