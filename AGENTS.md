@@ -223,5 +223,5 @@ Aim for **under ~100 lines per file**; split by idea, keep `lib.rs` a facade.
 
 ## Release policy
 
-Forgejo (`signaes/design-spec`) is the source of truth. Publish to crates.io
-once the API is boring; a public GitHub mirror follows the release.
+Forgejo  stays the private source of truth; `github.com/signaes/design-spec` is the public
+mirror crates.io readers follow, and the release is published from the mirror once the API is boring.

@@ -97,8 +97,9 @@ dependencies = [
 
 [[package]]
 name = "tokens-color"
-version = "0.1.0"
-source = "git+https://github.com/signaes/tokens-color.git?tag=v0.1.0#d5c5ae79bf5d7b69d6e095646d5cd36b4c6c1db7"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0f73726f22e37e5baa983caaf2655d6af0d94547894ac50057406d80168bfb26"
 
 [[package]]
 name = "unicode-ident"

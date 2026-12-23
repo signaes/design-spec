@@ -4,7 +4,7 @@ version = "0.7.0"
 edition = "2024"
 rust-version = "1.99.1"
 description = "The neutral document a design is carried in: system, overrides, text transforms."
-authors = ["Thiago Oliveira <maintainer@example.com>"]
+authors = ["Thiago Oliveira"]
 license = "MIT"
 repository = "https://github.com/signaes/design-spec"
 keywords = ["design-tokens", "design-system", "spec"]
@@ -13,4 +13,4 @@ categories = ["data-structures"]
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokens-color = { git = "https://github.com/signaes/tokens-color.git", tag = "v0.1.0" }
+tokens-color = "0.1.5"
