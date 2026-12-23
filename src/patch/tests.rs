@@ -315,3 +315,255 @@ fn a_join_may_not_join_a_layer_to_itself() {
     .unwrap_err();
     assert!(errors.iter().any(|e| e.contains("to itself")), "{errors:?}");
 }
+
+#[test]
+fn layout_is_empty_tracks_each_parameter() {
+    assert!(Layout::default().is_empty());
+    assert!(
+        !Layout {
+            columns: Some(2),
+            ..Layout::default()
+        }
+        .is_empty()
+    );
+    assert!(
+        !Layout {
+            gutter: Some(8.0),
+            ..Layout::default()
+        }
+        .is_empty()
+    );
+    assert!(
+        !Layout {
+            margin: Some(16.0),
+            ..Layout::default()
+        }
+        .is_empty()
+    );
+}
+
+#[test]
+fn rejected_patch_rules_are_named_one_case_per_rule() {
+    let cases = [
+        (
+            "unsupported version",
+            serde_json::json!({"version": 7, "ops": []}),
+            "not supported",
+        ),
+        (
+            "layout with zero columns",
+            serde_json::json!({"layout": {"columns": 0}, "ops": []}),
+            "zero columns",
+        ),
+        (
+            "layout with a negative gutter",
+            serde_json::json!({"layout": {"gutter": -4}, "ops": []}),
+            "gutter",
+        ),
+        (
+            "layout with a negative margin",
+            serde_json::json!({"layout": {"margin": -4}, "ops": []}),
+            "margin",
+        ),
+        (
+            "split with no leading",
+            serde_json::json!({"ops": [{"op": "split", "target": "t", "at": "x", "name": "t/2", "leading": 0}]}),
+            "at no distance",
+        ),
+        (
+            "split at nothing",
+            serde_json::json!({"ops": [{"op": "split", "target": "t", "at": " ", "name": "t/2", "leading": 24}]}),
+            "splits at nothing",
+        ),
+        (
+            "split with no new name",
+            serde_json::json!({"ops": [{"op": "split", "target": "t", "at": "x", "name": "", "leading": 24}]}),
+            "does not name",
+        ),
+        (
+            "join with itself",
+            serde_json::json!({"ops": [{"op": "join", "target": "t", "other": "t"}]}),
+            "to itself",
+        ),
+        (
+            "align with no targets",
+            serde_json::json!({"ops": [{"op": "align", "targets": [], "edge": "top"}]}),
+            "names no layer",
+        ),
+        (
+            "empty target",
+            serde_json::json!({"ops": [{"op": "move", "target": " ", "dx": 0, "dy": 1}]}),
+            "empty target",
+        ),
+        (
+            "unknown colour token",
+            serde_json::json!({"ops": [{"op": "recolor", "target": "a", "color": "nope/ink"}]}),
+            "unknown token `nope/ink`",
+        ),
+        (
+            "unknown style token",
+            serde_json::json!({"ops": [{"op": "restyle", "target": "a", "style": "nope/body"}]}),
+            "unknown token `nope/body`",
+        ),
+        (
+            "resize to zero width",
+            serde_json::json!({"ops": [{"op": "resize", "target": "a", "width": 0}]}),
+            "non-positive size",
+        ),
+        (
+            "resize to negative height",
+            serde_json::json!({"ops": [{"op": "resize", "target": "a", "height": -1}]}),
+            "non-positive size",
+        ),
+        (
+            "insert with no name",
+            serde_json::json!({"ops": [{"op": "insert", "name": "", "kind": "rect", "x": 0, "y": 0, "width": 1, "height": 1}]}),
+            "no name",
+        ),
+        (
+            "insert with zero width",
+            serde_json::json!({"ops": [{"op": "insert", "name": "r", "kind": "rect", "x": 0, "y": 0, "width": 0, "height": 1}]}),
+            "non-positive size",
+        ),
+        (
+            "insert text with no text",
+            serde_json::json!({"ops": [{"op": "insert", "name": "t", "kind": "text", "x": 0, "y": 0, "width": 1, "height": 1}]}),
+            "no text",
+        ),
+        (
+            "insert image with no path",
+            serde_json::json!({"ops": [{"op": "insert", "name": "i", "kind": "image", "x": 0, "y": 0, "width": 1, "height": 1}]}),
+            "no path",
+        ),
+        (
+            "set-image with an empty path",
+            serde_json::json!({"ops": [{"op": "set-image", "target": "a", "image": " "}]}),
+            "empty image path",
+        ),
+        (
+            "group with an empty name",
+            serde_json::json!({"ops": [{"op": "group", "targets": ["a"], "name": " "}]}),
+            "empty name",
+        ),
+        (
+            "distribute fewer than two layers",
+            serde_json::json!({"ops": [{"op": "distribute", "targets": ["a"], "axis": "x", "gap": 8}]}),
+            "fewer than two",
+        ),
+        (
+            "swap with itself",
+            serde_json::json!({"ops": [{"op": "swap", "a": "a", "b": "a"}]}),
+            "with itself",
+        ),
+        (
+            "reparent into an unnamed group",
+            serde_json::json!({"ops": [{"op": "reparent", "target": "a", "parent": " "}]}),
+            "unnamed group",
+        ),
+    ];
+    for (case, json, needle) in cases {
+        let err = patch(json).validate(&system()).unwrap_err();
+        assert!(err.iter().any(|e| e.contains(needle)), "{case}: {err:?}");
+    }
+}
+
+fn one_op(op: Op) -> Patch {
+    Patch {
+        version: 1,
+        ops: vec![op],
+        layout: None,
+    }
+}
+
+#[test]
+fn non_finite_offsets_are_refused() {
+    for op in [
+        Op::Move {
+            target: "a".into(),
+            dx: f64::NAN,
+            dy: 0.0,
+        },
+        Op::Duplicate {
+            target: "a".into(),
+            name: None,
+            dx: 0.0,
+            dy: f64::INFINITY,
+        },
+    ] {
+        let err = one_op(op).validate(&system()).unwrap_err();
+        assert!(
+            err.iter().any(|e| e.contains("non-finite amount")),
+            "{err:?}"
+        );
+    }
+}
+
+#[test]
+fn non_finite_layout_and_distribute_gap_are_refused() {
+    let mut patch = one_op(Op::Distribute {
+        targets: vec!["a".into(), "b".into()],
+        axis: Axis::X,
+        gap: f64::NAN,
+    });
+    patch.layout = Some(Layout {
+        columns: None,
+        gutter: Some(f64::NAN),
+        margin: Some(f64::INFINITY),
+    });
+    let err = patch.validate(&system()).unwrap_err();
+    assert!(err.iter().any(|e| e.contains("gutter")), "{err:?}");
+    assert!(err.iter().any(|e| e.contains("margin")), "{err:?}");
+    assert!(err.iter().any(|e| e.contains("non-finite gap")), "{err:?}");
+}
+
+#[test]
+fn distribute_accepts_two_layers_and_a_finite_gap() {
+    let patch = one_op(Op::Distribute {
+        targets: vec!["a".into(), "b".into()],
+        axis: Axis::Y,
+        gap: 8.0,
+    });
+    assert!(patch.validate(&system()).is_ok());
+}
+
+#[test]
+fn adversarial_non_finite_patch_inputs_return_without_panicking() {
+    // Finding 4: these values currently slip past validation; tightening the
+    // rules belongs to design-spec-0005. Here they only have to return.
+    let patch = Patch {
+        version: 1,
+        ops: vec![
+            Op::Resize {
+                target: "a".into(),
+                width: Some(f64::NAN),
+                height: Some(f64::INFINITY),
+            },
+            Op::Insert {
+                name: "i".into(),
+                kind: Kind::Text,
+                x: f64::NAN,
+                y: f64::INFINITY,
+                width: f64::INFINITY,
+                height: f64::NAN,
+                text: Some(String::new()),
+                image: Some(String::new()),
+                fill: None,
+                color: None,
+                style: None,
+                index: None,
+            },
+            Op::Duplicate {
+                target: "a".into(),
+                name: Some(String::new()),
+                dx: 0.0,
+                dy: 0.0,
+            },
+        ],
+        layout: Some(Layout {
+            columns: Some(1),
+            gutter: Some(0.0),
+            margin: Some(0.0),
+        }),
+    };
+    let _ = patch.validate(&system());
+}
