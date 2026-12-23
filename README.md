@@ -12,6 +12,8 @@ The point of a neutral layer is that the emitters stop re-inventing semantics:
 
 and all four read the same `Op::Move`.
 
+Verify with `./scripts/check.sh` (fmt, clippy `-D warnings`, tests).
+
 Status: `0.1.0`. `System` and `Patch` are here; `Page`/`Node` still live in
 the authoring tool until the typed authoring vocabulary and the neutral document
 are separated.

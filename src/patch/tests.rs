@@ -122,7 +122,10 @@ fn an_insert_must_describe_a_layer_it_can_draw() {
     assert!(errors.iter().any(|e| e.contains("no name")), "{errors:?}");
     assert!(errors.iter().any(|e| e.contains("no text")), "{errors:?}");
     assert!(errors.iter().any(|e| e.contains("no path")), "{errors:?}");
-    assert!(errors.iter().any(|e| e.contains("non-positive")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("non-positive")),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -136,7 +139,10 @@ fn a_token_a_new_layer_names_is_checked_too() {
     .validate(&system())
     .unwrap_err();
     assert!(errors.iter().any(|e| e.contains("ghost/ink")), "{errors:?}");
-    assert!(errors.iter().any(|e| e.contains("ghost/body")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("ghost/body")),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -147,8 +153,14 @@ fn a_set_op_with_no_members_is_refused() {
     ]}))
     .validate(&system())
     .unwrap_err();
-    assert!(errors.iter().any(|e| e.contains("names no layer")), "{errors:?}");
-    assert!(errors.iter().any(|e| e.contains("empty name")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("names no layer")),
+        "{errors:?}"
+    );
+    assert!(
+        errors.iter().any(|e| e.contains("empty name")),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -170,7 +182,10 @@ fn a_reparent_into_an_unnamed_group_is_refused() {
     ]}))
     .validate(&system())
     .unwrap_err();
-    assert!(errors.iter().any(|e| e.contains("unnamed group")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("unnamed group")),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -193,7 +208,10 @@ fn distributing_fewer_than_two_layers_is_refused() {
     ]}))
     .validate(&system())
     .unwrap_err();
-    assert!(errors.iter().any(|e| e.contains("fewer than two")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("fewer than two")),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -203,7 +221,10 @@ fn swapping_a_layer_with_itself_is_refused() {
     ]}))
     .validate(&system())
     .unwrap_err();
-    assert!(errors.iter().any(|e| e.contains("with itself")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("with itself")),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -228,7 +249,10 @@ fn a_layout_that_is_not_a_layout_is_refused() {
     }))
     .validate(&system())
     .unwrap_err();
-    assert!(errors.iter().any(|e| e.contains("zero columns")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("zero columns")),
+        "{errors:?}"
+    );
 
     let errors = patch(serde_json::json!({
         "layout": {"gutter": -4},
@@ -246,27 +270,40 @@ fn a_split_names_both_halves() {
     let ok = patch(serde_json::json!({
         "ops": [{"op": "split", "target": "title", "at": "Collection", "name": "title/2", "leading": 25}]
     }));
-    assert!(ok.validate(&system()).is_ok(), "{:?}", ok.validate(&system()));
+    assert!(
+        ok.validate(&system()).is_ok(),
+        "{:?}",
+        ok.validate(&system())
+    );
     assert!(ok.ops[0].creates(), "a split brings a layer into being");
 
     let nameless = patch(serde_json::json!({
         "ops": [{"op": "split", "target": "title", "at": "Collection", "name": "", "leading": 25}]
     }));
     let errors = nameless.validate(&system()).unwrap_err();
-    assert!(errors.iter().any(|e| e.contains("does not name")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("does not name")),
+        "{errors:?}"
+    );
 
     let at_nothing = patch(serde_json::json!({
         "ops": [{"op": "split", "target": "title", "at": " ", "name": "title/2", "leading": 25}]
     }));
     let errors = at_nothing.validate(&system()).unwrap_err();
-    assert!(errors.iter().any(|e| e.contains("splits at nothing")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("splits at nothing")),
+        "{errors:?}"
+    );
 
     // The second line needs a distance: the tool has no metrics to invent one.
     let no_leading = patch(serde_json::json!({
         "ops": [{"op": "split", "target": "title", "at": "Collection", "name": "title/2", "leading": 0}]
     }));
     let errors = no_leading.validate(&system()).unwrap_err();
-    assert!(errors.iter().any(|e| e.contains("at no distance")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("at no distance")),
+        "{errors:?}"
+    );
 }
 
 #[test]

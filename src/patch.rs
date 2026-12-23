@@ -187,7 +187,11 @@ impl Op {
             Op::Align { targets, .. }
             | Op::Group { targets, .. }
             | Op::Distribute { targets, .. } => targets.iter().map(String::as_str).collect(),
-            Op::Swap { a, b } | Op::Join { target: a, other: b } => {
+            Op::Swap { a, b }
+            | Op::Join {
+                target: a,
+                other: b,
+            } => {
                 vec![a.as_str(), b.as_str()]
             }
             Op::Insert { .. } => Vec::new(),
@@ -208,10 +212,7 @@ impl Op {
             Op::Recolor { color, .. } => out.push((TokenKind::Color, "color", color.as_str())),
             Op::Restyle { style, .. } => out.push((TokenKind::Style, "style", style.as_str())),
             Op::Insert {
-                fill,
-                color,
-                style,
-                ..
+                fill, color, style, ..
             } => {
                 if let Some(fill) = fill {
                     out.push((TokenKind::Color, "fill", fill.as_str()));
@@ -321,13 +322,16 @@ impl Patch {
                     errors.push(format!("op {} splits at nothing", index + 1));
                 }
                 if name.trim().is_empty() {
-                    errors.push(format!("op {} does not name the line it creates", index + 1));
+                    errors.push(format!(
+                        "op {} does not name the line it creates",
+                        index + 1
+                    ));
                 }
             }
-            if let Op::Join { target, other } = op {
-                if target == other {
-                    errors.push(format!("op {} joins `{target}` to itself", index + 1));
-                }
+            if let Op::Join { target, other } = op
+                && target == other
+            {
+                errors.push(format!("op {} joins `{target}` to itself", index + 1));
             }
             let targets = op.targets();
             if targets.is_empty() && !op.creates() {
