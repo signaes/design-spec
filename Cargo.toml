@@ -8,6 +8,7 @@ authors = ["Thiago Oliveira"]
 license = "MIT"
 repository = "https://github.com/signaes/design-spec"
 keywords = ["design-tokens", "design-system", "spec"]
+exclude = ["/target"]
 categories = ["data-structures"]
 
 [dependencies]
