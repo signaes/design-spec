@@ -200,7 +200,8 @@ the document model; this crate only says whether a patch is *legal*.
 
 ## Commands
 
-- `cargo test` / `cargo fmt` / `cargo clippy --all-targets`.
+- `./scripts/check.sh` — `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test`.
+  Named parts, one line each; it exits non-zero if any part fails.
 
 ## Layout
 
